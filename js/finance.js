@@ -29,9 +29,26 @@ const allSubsF = () => typeof allSubscriptions !== 'undefined' ? allSubscription
 // fromDate: only subscriptions that started on/after this day count (e.g. the captain: from 2026-11-01)
 const kwKey = v => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10) : ''; };
 const subStartKey = s => kwKey(s.subscriptionStart);
-// per-head counts a member from the start of the current paid period: a renewal keeps the original subscriptionStart, so the last payment (paidAt) also counts
-const periodKey = s => { const a = subStartKey(s), b = kwKey(s.paidAt); return a > b ? a : b; };
-const isAutoHead = (t, s) => s.status === 'active' && (!(t && t.perHeadPkgs) || t.perHeadPkgs.includes(s.packageType)) && (!(t && t.fromDate) || periodKey(s) >= t.fromDate);
+// paid periods of a subscription (start keys, newest first): counted back one month of classes at a time from its last class
+// (kyokushin classes for packages that have it; paused days skipped). A leftover of under half a month belongs to the first period.
+function headPeriods(s) {
+  const C = Classes, t = s.packageType, end = C.key(s.subscriptionEnd), first = subStartKey(s); if (!end || !first) return [];
+  const sps = C.sportsOf(t), sp = sps.includes('kyokushin') ? 'kyokushin' : sps[0], dys = sp ? C.SPORTS[sp].days : (C.TRAIN_DAYS[t] || []);
+  const n = dys.length * 4, off = new Set((Array.isArray(s.pauses) ? s.pauses : []).map(p => p.date)), out = [];
+  const isT = k => dys.includes(new Date(k + 'T00:00:00Z').getUTCDay()) && !off.has(k);
+  let k = (C.isSplit(t) && (C.ends(s) || {})[sp]) || end;
+  for (let g = 0; g < 36 && k >= first; g++) {
+    let c = 0, st = k; for (let i = 0; i < 150 && c < n; i++, k = C.add(k, -1)) if (isT(k)) { c++; st = k; }
+    let rest = 0; for (let x = k, i = 0; x >= first && rest < n / 2 && i < 60; x = C.add(x, -1), i++) if (isT(x)) rest++;
+    if (st <= first || rest < n / 2) { out.push(first); break; }
+    out.push(st);
+  }
+  return out;
+}
+// the captain is paid once per child per month: for the month whose paid period starts in it (a renewal paid on 29 Nov starts the December period)
+const headMonth = () => monthKey(finCur);
+const headStart = (t, s, m) => headPeriods(s).find(p => p.startsWith(m || headMonth()) && (!(t && t.fromDate) || p >= t.fromDate)) || '';
+const isAutoHead = (t, s) => !['pending_review', 'approved', 'rejected', 'cancelled'].includes(s.status) && (!(t && t.perHeadPkgs) || t.perHeadPkgs.includes(s.packageType)) && !!headStart(t, s);
 function headList(t) {
   const subs = allSubsF(), skip = (t && t.skipIds) || [], add = (t && t.addIds) || [];
   const auto = subs.filter(s => isAutoHead(t, s) && !skip.includes(s.id));
@@ -127,7 +144,7 @@ function fxPreview() { const el = document.getElementById('fxHeadPreview'); if (
 function fxRenderHeads(f) {
   const el = document.getElementById('fxHeads'); if (!el) return; if (fxMode !== 'head') { el.innerHTML = ''; return; }
   const list = headList(f), PK = s => FX_PKGS[s.packageType] || s.packageName || '', ST = { pending_review: 'قيد المراجعة', approved: 'مقبول', expired: 'منتهي', paused: 'موقوف' };
-  const row = (s, btn) => `<div class="tx" style="padding:8px 10px;cursor:default"><div class="m"><b>${escF(s.childName || '—')}</b><small>${PK(s)}${fxEd.addIds.includes(s.id) ? ' · ➕ مضاف يدوياً' : ''}${s.status !== 'active' ? ' · ' + (ST[s.status] || s.status) : ''}</small></div>${btn}</div>`;
+  const row = (s, btn) => `<div class="tx" style="padding:8px 10px;cursor:default"><div class="m"><b>${escF(s.childName || '—')}</b><small>${PK(s)}${headStart(f, s) ? ' · بداية الفترة ' + headStart(f, s) : ''}${fxEd.addIds.includes(s.id) ? ' · ➕ مضاف يدوياً' : ''}${s.status !== 'active' ? ' · ' + (ST[s.status] || s.status) : ''}</small></div>${btn}</div>`;
   const skipped = allSubsF().filter(s => fxEd.skipIds.includes(s.id) && isAutoHead(f, s));
   const others = allSubsF().filter(s => !list.includes(s) && !skipped.includes(s) && !['rejected', 'cancelled'].includes(s.status)).sort((a, b) => (a.childName || '').localeCompare(b.childName || '', 'ar'));
   el.innerHTML = `<div style="font-weight:900;margin:12px 4px 6px">👥 المشتركون المحسوب عليهم (${list.length})</div>`
