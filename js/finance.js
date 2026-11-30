@@ -27,8 +27,11 @@ async function loadFinance() {
 // who counts = active subscribers of perHeadPkgs, minus skipIds, plus addIds — the admin edits this list by name
 const allSubsF = () => typeof allSubscriptions !== 'undefined' ? allSubscriptions : [];
 // fromDate: only subscriptions that started on/after this day count (e.g. the captain: from 2026-11-01)
-const subStartKey = s => { const v = s.subscriptionStart, d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10) : ''; };
-const isAutoHead = (t, s) => s.status === 'active' && (!(t && t.perHeadPkgs) || t.perHeadPkgs.includes(s.packageType)) && (!(t && t.fromDate) || subStartKey(s) >= t.fromDate);
+const kwKey = v => { const d = v && v.toDate ? v.toDate() : v ? new Date(v) : null; return d && !isNaN(d) ? new Date(d.getTime() + 3 * 3600e3).toISOString().slice(0, 10) : ''; };
+const subStartKey = s => kwKey(s.subscriptionStart);
+// per-head counts a member from the start of the current paid period: a renewal keeps the original subscriptionStart, so the last payment (paidAt) also counts
+const periodKey = s => { const a = subStartKey(s), b = kwKey(s.paidAt); return a > b ? a : b; };
+const isAutoHead = (t, s) => s.status === 'active' && (!(t && t.perHeadPkgs) || t.perHeadPkgs.includes(s.packageType)) && (!(t && t.fromDate) || periodKey(s) >= t.fromDate);
 function headList(t) {
   const subs = allSubsF(), skip = (t && t.skipIds) || [], add = (t && t.addIds) || [];
   const auto = subs.filter(s => isAutoHead(t, s) && !skip.includes(s.id));
