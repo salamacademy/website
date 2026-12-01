@@ -19,9 +19,17 @@ async function sendTo(tokens, title, body, url) {
   const res = await admin.messaging().sendEachForMulticast({
     tokens, notification: { title, body },
     data: { url: url || '/website/' },
+    // store app (iPhone / Android): sound + the "salam" channel the app creates on Android
+    android: { priority: 'high', notification: { channelId: 'salam', sound: 'default' } },
+    apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
     webpush: { fcmOptions: { link: url || '/website/' }, notification: { icon: '/website/images/icon-192.png', dir: 'rtl', lang: 'ar' } }
   });
   return res;
+}
+// a parent's devices (website, home-screen app and store app) — the parent pages save their tokens in portal/{phone}
+async function parentTokens(phone) {
+  if (!phone) return [];
+  try { const d = await db.collection('portal').doc(String(phone)).get(); return d.exists ? d.data().fcmTokens || [] : []; } catch (_) { return []; }
 }
 // Admin notification feed (🔔 in the admin app) — written here so nothing is missed while the app is closed
 async function addNotif(n, id) {
@@ -47,9 +55,9 @@ exports.onSubscriptionUpdate = fx.firestore.document('subscriptions/{id}').onUpd
   const b = chg.before.data(), a = chg.after.data();
   const url = '/website/client/dashboard.html';
   if (b.status !== a.status) {
-    if (a.status === 'approved') await sendTo(a.fcmTokens, '🎉 تمت الموافقة على طلبك', `${a.childName} — ${a.amount} د.ك · ادفع الآن لتفعيل الاشتراك`, url);
-    if (a.status === 'active') await sendTo(a.fcmTokens, '✅ تم تفعيل الاشتراك', `${a.childName} — ${a.packageName}`, url);
-    if (a.status === 'rejected') await sendTo(a.fcmTokens, 'طلب التسجيل', a.adminNote || 'لم يتم قبول الطلب، تواصل مع الإدارة', url);
+    if (a.status === 'approved') await sendTo(await parentTokens(a.phone), '🎉 تمت الموافقة على طلبك', `${a.childName} — ${a.amount} د.ك · ادفع الآن لتفعيل الاشتراك`, url);
+    if (a.status === 'active') await sendTo(await parentTokens(a.phone), '✅ تم تفعيل الاشتراك', `${a.childName} — ${a.packageName}`, url);
+    if (a.status === 'rejected') await sendTo(await parentTokens(a.phone), 'طلب التسجيل', a.adminNote || 'لم يتم قبول الطلب، تواصل مع الإدارة', url);
   }
   if (!b.pauseStart && a.pauseStart) {
     await sendTo(await adminTokens(), '⏸️ إيقاف مؤقت جديد', `${a.childName} — أسبوع من ${a.pauseStart.toDate().toLocaleDateString('ar-KW')}`, '/website/admin/dashboard.html');
@@ -115,7 +123,7 @@ exports.dailyReminders = fx.pubsub.schedule('0 9 * * *').timeZone('Asia/Kuwait')
     const s = doc.data(); if (!s.subscriptionEnd || s.demo || s.frozen) continue; // frozen (injury): no reminders, never expires
     const days = Math.ceil((s.subscriptionEnd.toDate() - now) / 864e5);
     if (days >= 0 && days <= 3) soon.push([days, `• <b>${s.childName}</b> — ${days === 0 ? 'ينتهي اليوم' : `متبقٍ ${days} يوم`} · ${s.phone}`]);
-    if (days === 3 || days === 1) await sendTo(s.fcmTokens, '⏳ اشتراكك ينتهي قريباً', `${s.childName} — متبقٍ ${days} يوم · جدد الآن`, '/website/client/dashboard.html');
+    if (days === 3 || days === 1) await sendTo(await parentTokens(s.phone), '⏳ اشتراكك ينتهي قريباً', `${s.childName} — متبقٍ ${days} يوم · جدد الآن`, '/website/client/dashboard.html');
     if (days < 0) await doc.ref.update({ status: 'expired' });
   }
   // admin heads-up on Telegram (works even when the admin app is closed)
@@ -130,7 +138,7 @@ exports.sendCustomPush = fx.https.onCall(async (data, ctx) => {
   const isAdmin = (await db.collection('admins').doc(ctx.auth.uid).get()).exists;
   if (!isAdmin) throw new functions.https.HttpsError('permission-denied', 'admins only');
   const sub = (await db.collection('subscriptions').doc(data.subId).get()).data();
-  return sendTo(sub?.fcmTokens, data.title || 'أكاديمية سلام', data.body || '', '/website/client/dashboard.html');
+  return sendTo(await parentTokens(sub?.phone), data.title || 'أكاديمية سلام', data.body || '', '/website/client/dashboard.html');
 });
 
 
