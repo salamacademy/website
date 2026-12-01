@@ -52,13 +52,13 @@ const isAutoHead = (t, s) => !['pending_review', 'approved', 'rejected', 'cancel
 function headList(t) {
   const subs = allSubsF(), skip = (t && t.skipIds) || [], add = (t && t.addIds) || [];
   const auto = subs.filter(s => isAutoHead(t, s) && !skip.includes(s.id));
-  return [...auto, ...subs.filter(s => add.includes(s.id) && !auto.includes(s))].sort((a, b) => (a.childName || '').localeCompare(b.childName || '', 'ar'));
+  return [...auto, ...subs.filter(s => add.includes(s.id) && !auto.includes(s))].sort((a, b) => (headStart(t, a) || '9999').localeCompare(headStart(t, b) || '9999') || (a.childName || '').localeCompare(b.childName || '', 'ar'));
 }
 const activeCount = t => headList(t).length;
 const escF = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function monthTx() { const k = monthKey(finCur); return allTx.filter(t => (t.date || '').startsWith(k)); }
 function finNetNow() { const k = monthKey(new Date()); let n = 0; allTx.forEach(t => { if ((t.date || '').startsWith(k)) n += t.type === 'income' ? +t.amount : -t.amount; }); return n.toFixed(0); }
-function finMonth(d) { finCur.setMonth(finCur.getMonth() + d); renderFinance(); }
+function finMonth(d) { finCur.setDate(1); finCur.setMonth(finCur.getMonth() + d); renderFinance(); loadPayments(); }
 function finFilter(v) { finFilterV = v; document.querySelectorAll('#finSegs .seg').forEach(b => b.classList.toggle('on', b.dataset.v === v)); renderTxList(); }
 
 function renderFinance() {
@@ -241,6 +241,33 @@ async function openMonthReport(btn, send) {
   } catch (e) { showToast('❌ ' + e.message); } finally { btn.disabled = false; btn.textContent = label; }
 }
 
+// ---------- PER-HEAD CLAIM REPORT (e.g. the captain: 15 KD × each child whose paid month starts in this month) ----------
+function headReport() {
+  const f = fxForm(), list = headList(f), mName = AR_MONTHS[finCur.getMonth()] + ' ' + finCur.getFullYear(), total = +(f.perHead * list.length).toFixed(3);
+  const PK = s => FX_PKGS[s.packageType] || s.packageName || '', dt = k => k ? k.split('-').reverse().join('/') : 'مضاف يدوياً';
+  const wa = `*${f.name || 'كشف المستحقات'}* — ${mName}
+
+` + list.map((s, i) => `${i + 1}. ${s.childName || '—'} — ${dt(headStart(f, s))}`).join('\n') + `
+
+👥 العدد: ${list.length}
+💰 ${KD(f.perHead)} × ${list.length} = ${KD(total)} د.ك
+
+أكاديمية سلام`;
+  const rows = list.map((s, i) => `<tr><td>${i + 1}</td><td><b>${escF(s.childName || '—')}</b></td><td>${escF(PK(s))}</td><td>${dt(headStart(f, s))}</td><td>${KD(f.perHead)}</td></tr>`).join('');
+  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;900&display=swap" rel="stylesheet"><style>
+body{font-family:Tajawal,sans-serif;background:#FBF7F0;color:#2b2b2b;margin:0;padding:16px}h1{color:#1B5E20;font-size:1.25rem;margin:0 0 2px}.sub{color:#8a7a6a;font-weight:700;margin:0 0 14px;font-size:.9rem}
+.tot{display:flex;gap:8px;margin-bottom:14px}.tot div{flex:1;background:#fff;border-radius:12px;padding:10px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.06)}.tot small{display:block;color:#8a7a6a;font-weight:700}.tot b{font-size:1.15rem;color:#1B5E20}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;font-size:.86rem}th{background:#1B5E20;color:#fff;padding:8px 6px;text-align:right}td{padding:7px 6px;border-bottom:1px solid #eee}tr:nth-child(even) td{background:#faf6ef}
+.btns{display:flex;gap:8px;margin-top:14px}.btns a,.btns button{flex:1;border:0;border-radius:12px;padding:12px;font:900 .95rem Tajawal,sans-serif;text-align:center;text-decoration:none;cursor:pointer}.pr{background:#1B5E20;color:#fff}.wa{background:#25D366;color:#fff}
+.foot{text-align:center;color:#9a9a9a;font-size:.75rem;margin-top:14px}@media print{.btns{display:none}body{background:#fff}}</style></head><body>
+<h1>📋 ${escF(f.name || 'كشف المستحقات')}</h1><p class="sub">شهر ${mName} · ${KD(f.perHead)} د.ك عن كل مشترك بدأ شهره المدفوع في هذا الشهر</p>
+<div class="tot"><div><small>عدد المشتركين</small><b>${list.length}</b></div><div><small>الإجمالي</small><b>${KD(total)} د.ك</b></div></div>
+<table><thead><tr><th>#</th><th>المشترك</th><th>الباقة</th><th>بداية الشهر المدفوع</th><th>د.ك</th></tr></thead><tbody>${rows || '<tr><td colspan="5" style="text-align:center;padding:16px">لا يوجد مشتركون هذا الشهر</td></tr>'}</tbody></table>
+<div class="btns"><button class="pr" onclick="print()">🖨️ طباعة / PDF</button><a class="wa" target="_blank" href="https://wa.me/?text=${encodeURIComponent(wa)}">💬 إرسال واتساب</a></div>
+<p class="foot">أكاديمية سلام — ${new Date().toLocaleDateString('ar-KW')}</p></body></html>`;
+  document.getElementById('reportFrame').srcdoc = html; document.getElementById('reportModal').classList.add('open');
+}
+
 // ---------- CATEGORIES (settings/finance.categories = custom, hiddenCats = defaults hidden from the picker) ----------
 let catTab = 'expense';
 function openCats() { document.getElementById('catModal').classList.add('open'); renderCatManager(); }
@@ -370,11 +397,14 @@ async function deletePayItem() { const id = document.getElementById('piId').valu
 // ---------- UPAYMENT PAYMENTS LOG ----------
 async function loadPayments() {
   try {
-    const snap = await db.collection('payments').orderBy('createdAt', 'desc').limit(30).get();
+    const y = finCur.getFullYear(), m = finCur.getMonth(), from = new Date(Date.UTC(y, m, 1) - 3 * 3600e3), to = new Date(Date.UTC(y, m + 1, 1) - 3 * 3600e3);
+    const snap = await db.collection('payments').where('createdAt', '>=', from).where('createdAt', '<', to).orderBy('createdAt', 'desc').get();
     const el = document.getElementById('paymentsList'); if (!el) return;
-    document.getElementById('payCount').textContent = snap.size ? 'آخر ' + snap.size : '';
+    const paid = snap.docs.filter(d => d.data().status === 'paid'), sum = paid.reduce((a, d) => a + (+d.data().amount || 0), 0);
+    document.getElementById('payMonth').textContent = AR_MONTHS[m] + ' ' + y;
+    document.getElementById('payCount').textContent = snap.size ? `${snap.size} عملية · ✅ ${paid.length} مدفوعة = ${KD(sum)} د.ك` : '';
     const ST = { paid: ['ok', '✅ مدفوع'], pending: ['gold', '⏳ معلّق'], failed: ['bad', '❌ فشل'] };
-    el.innerHTML = snap.empty ? '<div class="empty" style="padding:14px">لا توجد مدفوعات بعد</div>' : snap.docs.map(d => { const p = d.data(); const st = ST[p.status] || ['copper', p.status]; return `<div class="pay-row"><div class="pi">💳</div><div class="m"><b>${p.childName || p.parentName || p.phone}</b><small>${(p.items || []).map(i => i.name).join('، ')} · ${p.createdAt?.toDate ? p.createdAt.toDate().toLocaleDateString('ar-KW') : ''}${p.paymentType ? ' · ' + p.paymentType : ''}</small></div><div style="text-align:left"><div class="pp">${(+p.amount).toFixed(3)}</div><span class="chip ${st[0]}" style="font-size:.65rem">${st[1]}</span></div></div>`; }).join('');
+    el.innerHTML = snap.empty ? '<div class="empty" style="padding:14px">لا توجد مدفوعات في هذا الشهر</div>' : snap.docs.map(d => { const p = d.data(); const st = ST[p.status] || ['copper', p.status]; return `<div class="pay-row"><div class="pi">💳</div><div class="m"><b>${p.childName || p.parentName || p.phone}</b><small>${(p.items || []).map(i => i.name).join('، ')} · ${p.createdAt?.toDate ? p.createdAt.toDate().toLocaleDateString('ar-KW') : ''}${p.paymentType ? ' · ' + p.paymentType : ''}</small></div><div style="text-align:left"><div class="pp">${(+p.amount).toFixed(3)}</div><span class="chip ${st[0]}" style="font-size:.65rem">${st[1]}</span></div></div>`; }).join('');
   } catch (e) { console.warn('payments', e); }
 }
 
