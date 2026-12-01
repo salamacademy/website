@@ -1596,3 +1596,13 @@ body{background:var(--cream)}
 @media(max-width:1024px){ .why-layout{grid-template-columns:1fr} .why-photo img{min-height:260px} .gallery{grid-template-columns:repeat(2,1fr);grid-auto-rows:170px} .gallery .g-wide{grid-column:span 2} }
 @media(max-width:768px){ .why-grid{grid-template-columns:1fr 1fr} .gallery{grid-template-columns:repeat(2,1fr);grid-auto-rows:150px} .hero-visual{display:flex!important;max-width:100%} .collage{width:320px;height:320px} .collage .c1{width:185px;height:240px} .collage .c2{width:150px;height:170px} .collage .c3{width:165px;height:125px;right:10px} }
 @media(max-width:480px){ .why-grid{grid-template-columns:1fr} .gallery .g-tall{grid-row:span 1} }
+
+/* App Store download button */
+.store-badge{display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff!important;text-decoration:none;border-radius:12px;padding:8px 18px 8px 16px;direction:ltr;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .15s}
+.store-badge:hover{transform:translateY(-2px)}
+.store-badge span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1;font-family:Tajawal,sans-serif}
+.store-badge small{font-size:.68rem;font-weight:500;opacity:.85;direction:rtl}
+.store-badge b{font-size:1.15rem;font-weight:700;letter-spacing:.2px;font-family:-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif}
+.hero-store{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;animation:fadeSlideDown .7s .5s ease both}
+.hero-store-note{font-size:.85rem;font-weight:700;color:var(--text-mid,#5d4b3c)}
+@media (max-width:768px){.hero-store{justify-content:center;text-align:center}}

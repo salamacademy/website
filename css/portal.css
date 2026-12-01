@@ -1153,3 +1153,10 @@ body { font-family:'Tajawal',sans-serif; direction:rtl; }
 .dash-body, .admin-dash-body { display:block; min-height:100vh; overflow:visible; background:#f8f0e8; -webkit-overflow-scrolling:touch; }
 .admin-dash-body { background:#f5ede3; }
 html, body { height:auto; }
+
+/* App Store download button */
+.store-badge{display:inline-flex;align-items:center;gap:10px;background:#000;color:#fff!important;text-decoration:none;border-radius:12px;padding:8px 18px 8px 16px;direction:ltr;box-shadow:0 4px 14px rgba(0,0,0,.18);transition:transform .15s}
+.store-badge:hover{transform:translateY(-2px)}
+.store-badge span{display:flex;flex-direction:column;align-items:flex-start;line-height:1.1;font-family:Tajawal,sans-serif}
+.store-badge small{font-size:.68rem;font-weight:500;opacity:.85;direction:rtl}
+.store-badge b{font-size:1.15rem;font-weight:700;letter-spacing:.2px;font-family:-apple-system,'SF Pro Display','Helvetica Neue',Arial,sans-serif}

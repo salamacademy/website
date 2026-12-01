@@ -23,13 +23,23 @@ function showIOSGuide() {
 
 document.addEventListener('click', async e => {
   if (e.target.id === 'installBtn' || (e.target.closest && e.target.closest('#installBanner') && !e.target.classList.contains('x'))) {
+    if (isIOS && document.getElementById('installBanner').dataset.store) return void window.open(APP_STORE, '_blank');
     if (isIOS) return showIOSGuide();
     if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; document.getElementById('installBanner').style.display = 'none'; }
     else alert('من قائمة المتصفح (⋮) اختر "إضافة إلى الشاشة الرئيسية" أو "تثبيت التطبيق"');
   }
 });
 
-if (isIOS && !isStandalone) {
+const APP_STORE = 'https://apps.apple.com/app/id6837171966';
+const isParent = !document.title.includes('إدارة') && !(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+if (isIOS && !isStandalone && isParent) {
+  window.addEventListener('load', () => {
+    const b = document.getElementById('installBanner'); if (!b) return;
+    b.style.display = 'flex'; b.style.cursor = 'pointer'; b.dataset.store = '1';
+    b.querySelector('span').textContent = '📲 حمّل تطبيق أكاديمية سلام من App Store';
+    const btn = b.querySelector('#installBtn'); if (btn) btn.textContent = 'تحميل';
+  });
+} else if (isIOS && !isStandalone) {
   window.addEventListener('load', () => {
     const b = document.getElementById('installBanner'); if (!b) return;
     b.style.display = 'flex'; b.style.cursor = 'pointer';
