@@ -1,5 +1,11 @@
 // Install-to-home-screen: Android gets the native prompt; iPhone gets a step-by-step guide (iOS has no install API)
 let deferredPrompt = null;
+// Android (Samsung Internet in particular): flag for CSS, and keep --vvh = the height really visible (browser bars and keyboard excluded) so sheets always fit
+if (/android/i.test(navigator.userAgent)) document.documentElement.classList.add('android');
+(function () {
+  const vv = window.visualViewport, set = () => document.documentElement.style.setProperty('--vvh', Math.round(vv ? vv.height : innerHeight) + 'px');
+  set(); (vv || window).addEventListener('resize', set); addEventListener('orientationchange', () => setTimeout(set, 300));
+})();
 const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const isSafari = isIOS && /safari/i.test(navigator.userAgent) && !/crios|fxios|edgios/i.test(navigator.userAgent);
