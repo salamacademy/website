@@ -135,7 +135,7 @@
 
   <!-- ===== FINANCE ===== -->
   <section class="page" data-page="finance">
-    <div class="month-nav"><button onclick="finMonth(1)">›</button><b id="finMonthLabel">--</b><button onclick="finMonth(-1)">‹</button></div>
+    <div class="month-nav"><button onclick="finMonth(-1)" aria-label="الشهر السابق">›</button><b id="finMonthLabel">--</b><button onclick="finMonth(1)" aria-label="الشهر التالي">‹</button></div>
     <div class="fin-tiles">
       <div class="fin-tile in"><div class="l">الدخل</div><div class="v" id="finIn">0 <small>د.ك</small></div></div>
       <div class="fin-tile out"><div class="l">المصاريف</div><div class="v" id="finOut">0 <small>د.ك</small></div></div>
@@ -172,7 +172,7 @@
       <div id="payItemsList"><div class="empty" style="padding:14px">جاري التحميل...</div></div>
     </div>
     <div class="card">
-      <div class="card-h"><h4><img src="../images/upayment.svg" class="upay-ic" alt=""/> مدفوعات UPayment</h4><div class="month-nav" style="margin:0;gap:6px;padding:0;box-shadow:none;background:none"><button onclick="finMonth(1)" aria-label="الشهر التالي">›</button><b id="payMonth" style="font-size:.8rem;min-width:0">--</b><button onclick="finMonth(-1)" aria-label="الشهر السابق">‹</button></div></div>
+      <div class="card-h"><h4><img src="../images/upayment.svg" class="upay-ic" alt=""/> مدفوعات UPayment</h4><div class="month-nav" style="margin:0;gap:6px;padding:0;box-shadow:none;background:none"><button onclick="finMonth(-1)" aria-label="الشهر السابق">›</button><b id="payMonth" style="font-size:.8rem;min-width:0">--</b><button onclick="finMonth(1)" aria-label="الشهر التالي">‹</button></div></div>
       <div id="payCount" style="font-size:.75rem;color:var(--text-light);font-weight:800;margin:-4px 2px 8px"></div>
       <div id="paymentsList"><div class="empty" style="padding:14px">لا توجد مدفوعات بعد</div></div>
     </div>

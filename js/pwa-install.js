@@ -58,17 +58,21 @@ if (isIOS && !isStandalone && isParent) {
 // 🔄 button: fetch the newest app files, then reload
 // Pull down at the top of the page to refresh (installed apps have no browser reload button)
 (function () {
-  let y0 = null, dy = 0, el = null;
+  let y0 = null, x0 = 0, dy = 0, el = null, lastScroll = 0, t0 = 0;
+  const PULL = 170; // px the finger must travel (was 90 — refreshed by accident while scrolling)
   const sheetOpen = () => document.querySelector('.sheet-bg.open');
-  addEventListener('touchstart', e => { y0 = (scrollY <= 0 && e.touches.length === 1 && !sheetOpen()) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
+  addEventListener('scroll', () => { lastScroll = Date.now(); }, { passive: true });
+  // starts only when the page has been resting at the very top (not while a scroll is still gliding / bouncing)
+  addEventListener('touchstart', e => { const ok = scrollY <= 0 && e.touches.length === 1 && !sheetOpen() && Date.now() - lastScroll > 450; y0 = ok ? e.touches[0].clientY : null; x0 = e.touches[0].clientX; t0 = Date.now(); dy = 0; }, { passive: true });
   addEventListener('touchmove', e => {
     if (y0 === null) return;
-    dy = e.touches[0].clientY - y0; if (dy <= 0 || scrollY > 0) { if (el) el.style.opacity = 0; return; }
+    if (e.touches.length !== 1 || Math.abs(e.touches[0].clientX - x0) > 60) { y0 = null; dy = 0; if (el) el.style.opacity = 0; return; } // sideways swipe / pinch = not a refresh
+    dy = e.touches[0].clientY - y0; if (dy <= 0 || scrollY > 0) { if (dy < -10 || scrollY > 0) y0 = null; dy = 0; if (el) el.style.opacity = 0; return; }
     if (!el) { el = document.createElement('div'); el.className = 'ptr'; el.textContent = '🔄'; document.body.appendChild(el); }
-    const d = Math.min(dy, 140); el.style.opacity = Math.min(1, d / 80); el.style.transform = `translateY(${d * 0.6 - 10}px) rotate(${d * 3}deg)`; el.classList.toggle('ready', dy > 90);
+    const d = Math.min(dy, PULL + 40); el.style.opacity = dy < 50 ? 0 : Math.min(1, (d - 50) / 80); el.style.transform = `translateY(${d * 0.4 - 10}px) rotate(${d * 2}deg)`; el.classList.toggle('ready', dy > PULL);
   }, { passive: true });
   addEventListener('touchend', () => {
-    if (y0 !== null && el && dy > 90 && scrollY <= 0) { el.classList.add('spin'); refreshApp(); }
+    if (y0 !== null && el && dy > PULL && scrollY <= 0 && Date.now() - t0 > 350) { el.classList.add('spin'); refreshApp(); }
     else if (el) el.style.opacity = 0;
     y0 = null;
   });
