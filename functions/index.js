@@ -293,12 +293,13 @@ async function upcomingClosures() { const q = await db.collection('closures').wh
 async function renewSub(subRef, s, orderId, pkg) {
   if (s.frozen) { // frozen (injury): the paid month is added to the kept classes; the dates are set when the admin resumes
     const t = (pkg && pkg.packageType) || s.packageType;
-    return subRef.update({ ...(pkg || {}), frozen: Classes.freezeAdd(s.frozen, s.packageType, t), classesPerMonth: Classes.perMonth(t), paidAt: admin.firestore.FieldValue.serverTimestamp(), paymentMethod: 'upayment', lastPaymentId: orderId });
+    return subRef.update({ ...(pkg || {}), frozen: Classes.freezeAdd(s.frozen, s.packageType, t), paidPeriods: admin.firestore.FieldValue.arrayUnion(Classes.today()), classesPerMonth: Classes.perMonth(t), paidAt: admin.firestore.FieldValue.serverTimestamp(), paymentMethod: 'upayment', lastPaymentId: orderId });
   }
   const t = (pkg && pkg.packageType) || s.packageType, closed = Classes.closedDays(await upcomingClosures().catch(() => []), t);
   const now = new Date(), r = Classes.renewal({ ...s, ...(pkg || {}) }, 0, closed), end = Classes.toDate(r.end);
   const keep = Classes.closurePauses(closed, Classes.today(), r.end); // closure days inside the old + new period
-  await subRef.update({ status: 'active', ...(pkg || {}), subscriptionStart: admin.firestore.Timestamp.fromDate(Classes.toDate(r.start)), subscriptionEnd: admin.firestore.Timestamp.fromDate(end), daysRemaining: Math.ceil((end - now) / 864e5), classesPerMonth: Classes.perMonth((pkg && pkg.packageType) || s.packageType), paidAt: admin.firestore.FieldValue.serverTimestamp(), extraPauses: admin.firestore.FieldValue.delete(), paymentMethod: 'upayment', pauseUsed: false, pauseStart: admin.firestore.FieldValue.delete(), pauseEnd: admin.firestore.FieldValue.delete(), lastPaymentId: orderId, pauses: keep, sportEnds: r.sportEnds || admin.firestore.FieldValue.delete() });
+  // paidPeriods: the first class of the period this payment buys — the captain's per-child pay counts it in that month
+  await subRef.update({ status: 'active', ...(pkg || {}), paidPeriods: admin.firestore.FieldValue.arrayUnion(r.first || Classes.today()), subscriptionStart: admin.firestore.Timestamp.fromDate(Classes.toDate(r.start)), subscriptionEnd: admin.firestore.Timestamp.fromDate(end), daysRemaining: Math.ceil((end - now) / 864e5), classesPerMonth: Classes.perMonth((pkg && pkg.packageType) || s.packageType), paidAt: admin.firestore.FieldValue.serverTimestamp(), extraPauses: admin.firestore.FieldValue.delete(), paymentMethod: 'upayment', pauseUsed: false, pauseStart: admin.firestore.FieldValue.delete(), pauseEnd: admin.firestore.FieldValue.delete(), lastPaymentId: orderId, pauses: keep, sportEnds: r.sportEnds || admin.firestore.FieldValue.delete() });
 }
 // UPayment does not send its fee, so it is computed from the contract rates in settings/finance.upaymentFees
 // { knet: { fixed, pct }, card: { fixed, pct } } — KNET / Apple Pay (KNET) vs credit cards / Apple Pay (card)

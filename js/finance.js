@@ -32,6 +32,12 @@ const subStartKey = s => kwKey(s.subscriptionStart);
 // paid periods of a subscription (start keys, newest first): counted back one month of classes at a time from its last class
 // (kyokushin classes for packages that have it; paused days skipped). A leftover of under half a month belongs to the first period.
 function headPeriods(s) {
+  // paidPeriods = the start of every PAID period, written at each payment (activation, renewal, manual add) — it never moves
+  // when pauses / closures / date edits push the subscription forward, so a child counts once per payment
+  if (Array.isArray(s.paidPeriods)) return s.paidPeriods.slice().sort().reverse();
+  return rebuiltPeriods(s);
+}
+function rebuiltPeriods(s) { // before paidPeriods existed, and for a new manual subscription (its dates = what was paid)
   const C = Classes, t = s.packageType, end = C.key(s.subscriptionEnd), first = subStartKey(s); if (!end || !first) return [];
   const sps = C.sportsOf(t), sp = sps.includes('kyokushin') ? 'kyokushin' : sps[0], dys = sp ? C.SPORTS[sp].days : (C.TRAIN_DAYS[t] || []);
   const n = dys.length * 4, off = new Set((Array.isArray(s.pauses) ? s.pauses : []).map(p => p.date)), out = [];

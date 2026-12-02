@@ -244,7 +244,7 @@ async function activateSubscription(id) {
   if (!confirm(`تأكيد استلام الدفع وتفعيل اشتراك ${s.childName} (${classTxt(s.packageType)})؟`)) return;
   const start = s.status === 'expired' ? new Date() : (toD(s.plannedStart) || new Date()); const pl = classPlan(Classes.key(start), s.packageType), end = Classes.toDate(pl.end);
   try {
-    await db.collection('subscriptions').doc(id).update({ ...sportEndsTs(pl), status: 'active', subscriptionStart: firebase.firestore.Timestamp.fromDate(start), subscriptionEnd: firebase.firestore.Timestamp.fromDate(end), daysRemaining: 30, paidAt: firebase.firestore.FieldValue.serverTimestamp(), pauseUsed: false, extraPauses: firebase.firestore.FieldValue.delete(), pauses: Classes.closurePauses(closedFor(s.packageType), Classes.key(start), Classes.key(end)), pauseStart: firebase.firestore.FieldValue.delete(), pauseEnd: firebase.firestore.FieldValue.delete() });
+    await db.collection('subscriptions').doc(id).update({ ...sportEndsTs(pl), status: 'active', paidPeriods: firebase.firestore.FieldValue.arrayUnion(Classes.key(start)), subscriptionStart: firebase.firestore.Timestamp.fromDate(start), subscriptionEnd: firebase.firestore.Timestamp.fromDate(end), daysRemaining: 30, paidAt: firebase.firestore.FieldValue.serverTimestamp(), pauseUsed: false, extraPauses: firebase.firestore.FieldValue.delete(), pauses: Classes.closurePauses(closedFor(s.packageType), Classes.key(start), Classes.key(end)), pauseStart: firebase.firestore.FieldValue.delete(), pauseEnd: firebase.firestore.FieldValue.delete() });
     await recordIncomeForSub(s, s.amount); await PortalSync.syncPhone(db, s.phone);
     sendWelcomeWhatsApp(s.phone, s.childName, s.packageName, start, s.packageType); showToast('✅ تم التفعيل'); await loadAllData();
   } catch (e) { showToast('❌ ' + e.message); }
@@ -299,7 +299,7 @@ function addEditPause() {
 }
 function removeEditPause(i) { const [p] = editPauses.splice(i, 1); editClassMove(editSportOf(p && p.date), -1); renderEditPauses(); showToast('🗑️ حُذف الإيقاف — أُرجعت حصة من النهاية'); }
 function openEditModal(id, toPauses) {
-  const s = allSubscriptions.find(x => x.id === id); if (!s) return;
+  const s = allSubscriptions.find(x => x.id === id); if (!s) return; { const pb = document.getElementById('editPaid'); if (pb) pb.checked = false; }
   const set = (k, val) => document.getElementById(k).value = val ?? '';
   set('editSubId', id); document.getElementById('editName').textContent = `${s.childName} — ${s.packageName || ''}`;
   set('editChildName', s.childName); set('editChildAge', s.childAge); set('editParentName', s.parentName); set('editPhone', s.phone); set('editEmail', s.email);
@@ -399,6 +399,11 @@ async function saveEdit(btn) {
   const pauses = editPauses.filter(p => p.date).sort((a, b) => a.date.localeCompare(b.date));
   if (editExtra !== Math.max(0, +s.extraPauses || 0)) { upd.extraPauses = editExtra; upd.pauseUsed = Classes.own(pauses).length >= editPauseMax(); }
   if (JSON.stringify(pauses) !== JSON.stringify(pausesOf(s))) { upd.pauses = pauses; upd.pauseUsed = Classes.own(pauses).length >= editPauseMax(); upd.pauseStart = firebase.firestore.FieldValue.delete(); upd.pauseEnd = firebase.firestore.FieldValue.delete(); }
+  const paidBox = document.getElementById('editPaid');
+  if (paidBox && paidBox.checked) { // a renewal paid outside the app: one more paid period, from the first class after the old end (or today)
+    const oldEnd = Classes.key(s.subscriptionEnd), t0 = Classes.today(), pk = upd.packageType || s.packageType;
+    upd.paidPeriods = firebase.firestore.FieldValue.arrayUnion(oldEnd && oldEnd >= t0 && ev && ev > oldEnd ? Classes.next(oldEnd, pk) : t0);
+  }
   btn.disabled = true; btn.textContent = '⏳ جاري الحفظ...';
   try {
     await withTimeout(db.collection('subscriptions').doc(id).update(upd));
@@ -428,6 +433,7 @@ async function saveSubscription(e) {
     if (ev <= sv) throw new Error('تاريخ النهاية يجب أن يكون بعد البداية');
     const end = new Date(ev + 'T00:00:00Z');
     const data = { childName: v('newChildName'), childAge: +v('newChildAge'), parentName: v('newParentName'), phone: v('newPhone').replace(/\D/g, ''), email: '', packageType: o.value, packageName: o.dataset.name, amount: +v('newAmount'), paymentMethod: v('newPaymentMethod'), notes: v('newNotes'), status: 'active', termsAccepted: true, subscriptionStart: tsFromIso(sv), subscriptionEnd: tsFromIso(ev), daysRemaining: Math.max(0, Math.ceil((end - new Date()) / 864e5)), pauseUsed: false, pauses: Classes.closurePauses(closedFor(o.value), sv, ev), ...(pl && pl.sportEnds && ev === pl.end ? { sportEnds: pl.sportEnds } : {}), createdAt: firebase.firestore.FieldValue.serverTimestamp(), createdBy: 'admin', source: 'admin' };
+    data.paidPeriods = typeof rebuiltPeriods === 'function' ? rebuiltPeriods(data).sort() : [sv]; if (!data.paidPeriods.length) data.paidPeriods = [sv];
     const ref = pendingAddId ? db.collection('subscriptions').doc(pendingAddId) : db.collection('subscriptions').doc(); pendingAddId = ref.id;
     await withTimeout(ref.set(data));
     pendingAddId = null;
