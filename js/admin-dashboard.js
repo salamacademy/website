@@ -147,6 +147,7 @@ async function approvePause(phone, idx) {
   try {
     await db.collection('subscriptions').doc(s.id).update({ pauses: [...used, { date: r.start, reason: r.reason || '', approvedAt: new Date().toISOString() }], pauseUsed: Classes.own(used).length + 1 >= Classes.pauseLimit(s), ...(ne ? { subscriptionEnd: firebase.firestore.Timestamp.fromDate(ne), ...(mv.sportEnds ? { sportEnds: mv.sportEnds } : {}) } : {}) });
     await db.collection('portal').doc(phone).update({ pauseRequests: reqs }); await PortalSync.syncPhone(db, phone);
+    pushParents([{ phone, title: '✅ تمت الموافقة على الإيقاف', body: `إيقاف ${s.childName} يوم ${r.start} — أُضيفت حصة في نهاية الاشتراك.` }]);
     window.open('https://wa.me/965' + phone + '?text=' + encodeURIComponent(`تمت الموافقة على إيقاف اشتراك ${s.childName} يوم ${r.start} ✅\nتمت إضافة حصة في نهاية الاشتراك${ne ? ' — آخر حصة الآن ' + ne.toLocaleDateString('ar-KW') : ''}.\nالمتبقي من الإيقافات هذا الشهر: ${Math.max(0, Classes.pauseLimit(s) - 1 - Classes.own(used).length)}\nأكاديمية سلام`), '_blank');
     showToast('✅ تمت الموافقة'); await loadAllData();
   } catch (e) { showToast('❌ ' + e.message); }
@@ -156,6 +157,7 @@ async function rejectPause(phone, idx) {
   const reason = prompt('سبب الرفض (اختياري):', ''); if (reason === null) return;
   const reqs = p.pauseRequests.slice(); reqs[idx] = { ...r, status: 'rejected', decidedAt: new Date().toISOString(), adminNote: reason };
   await db.collection('portal').doc(phone).update({ pauseRequests: reqs });
+  pushParents([{ phone, title: 'طلب الإيقاف', body: `لم يُقبل إيقاف ${r.childName} يوم ${r.start}${reason ? ' — ' + reason : ''}` }]);
   if (reason) window.open('https://wa.me/965' + phone + '?text=' + encodeURIComponent(`بخصوص طلب إيقاف اشتراك ${r.childName}: للأسف لا يمكن قبوله حالياً.\n${reason}\nأكاديمية سلام 93000607`), '_blank');
   showToast('تم الرفض'); await loadAllData();
 }
@@ -439,8 +441,24 @@ function v(id) { return (document.getElementById(id).value || '').trim(); }
 function clearAddForm() { ['newChildName', 'newChildAge', 'newParentName', 'newPhone', 'newPackage', 'newAmount', 'newNotes'].forEach(i => document.getElementById(i).value = ''); pendingAddId = null; document.getElementById('newStartDate').value = todayIso(); autoEndDate('newStartDate', 'newEndDate'); }
 clearAddForm();
 
+// ---------- 🔔 APP NOTIFICATIONS (sent next to every WhatsApp message; Cloud Function onParentPush delivers them) ----------
+const ph8 = p => String(p || '').replace(/\D/g, '').slice(-8);
+const hasApp = phone => !!((allPortals.find(p => p.id === ph8(phone)) || {}).fcmTokens || []).length;
+function pushParents(messages, report) { // messages: [{ phone, title, body }]
+  messages = messages.map(m => ({ ...m, phone: ph8(m.phone) })).filter(m => m.phone.length === 8 && m.body && hasApp(m.phone));
+  if (!messages.length) { if (report) showToast('لا يوجد أحد من المستلمين لديه التطبيق مع الإشعارات بعد'); return; }
+  db.collection('parentPushes').add({ messages, createdAt: firebase.firestore.FieldValue.serverTimestamp() }).then(ref => {
+    if (!report) return;
+    const off = ref.onSnapshot(d => { const x = d.data() || {}; if (!x.done) return; off(); showToast(`🔔 وصل الإشعار إلى ${x.reached} ولي أمر`); });
+    setTimeout(off, 60000);
+  }).catch(e => console.warn('push', e.message));
+}
+// short version of a WhatsApp message for the notification (no links, no signature)
+const pushBody = t => String(t).split('\n').filter(l => l.trim() && !/https?:\/\//.test(l) && !/^(أكاديمية سلام|93000607|للاستفسار)/.test(l.trim())).join('\n').trim();
+
 // ---------- WHATSAPP ----------
 function sendWhatsAppReminder(phone, child, days) {
+  pushParents([{ phone, title: '⏳ تذكير التجديد', body: `اشتراك ${child} ${days <= 0 ? 'انتهى' : `ينتهي خلال ${days} يوم`} — جدد الآن من التطبيق بالضغط على «ادفع».` }]);
   const msg = `مرحباً 👋\n\nنود تذكيركم بأن اشتراك ${child} في أكاديمية سلام ${days <= 0 ? 'قد انتهى' : `سينتهي خلال ${days} يوم`}.\n\nللتجديد يرجى التواصل معنا أو الدفع عبر بوابة الأعضاء.\n\nأكاديمية سلام 🏆\n93000607`;
   window.open('https://wa.me/965' + String(phone).replace(/\D/g, '') + '?text=' + encodeURIComponent(msg), '_blank');
 }
@@ -477,9 +495,10 @@ function annRender() {
   annQ = annRecipients(); annSent = annLoad();
   const done = annQ.filter(r => annSent.has(r.phone)).length, next = annQ.find(r => !annSent.has(r.phone));
   box.innerHTML = `<div class="note" style="margin-bottom:10px">👥 <b>${annQ.length}</b> ولي أمر · ✅ أُرسل <b>${done}</b>${annQ.length ? ` · متبقٍ <b>${annQ.length - done}</b>` : ''}<br>اضغط «إرسال التالي» — يفتح واتساب بالرسالة جاهزة، اضغط إرسال ثم ارجع هنا للتالي.</div>`
+    + (annQ.length ? `<button class="btn primary" onclick="annPush()">🔔 إرسال إشعار للتطبيق — ${annQ.filter(r => hasApp(r.phone)).length} ولي أمر لديه التطبيق</button>` : '')
     + (next ? `<button class="btn wa" onclick="annSend('${next.phone}')">▶️ إرسال التالي — ${annEsc(next.parent || next.phone)}</button>` : annQ.length ? '<div class="empty" style="padding:10px">🎉 تم الإرسال للجميع</div>' : '')
     + `<div style="display:flex;gap:8px;margin:8px 0"><button class="btn ghost" style="margin:0" onclick="annCopy()">📋 نسخ الأرقام</button>${done ? '<button class="btn ghost" style="margin:0" onclick="annReset()">↺ البدء من جديد</button>' : ''}</div>`
-    + annQ.map(r => `<div class="tx" style="padding:8px 10px;cursor:default${annSent.has(r.phone) ? ';opacity:.55' : ''}"><div class="m"><b>${annEsc(r.parent || '—')}</b><small>${annEsc(r.kids.join('، '))} · <span dir="ltr">${r.phone}</span></small></div><button type="button" class="abtn wa" style="flex:0 0 auto" onclick="annSend('${r.phone}')">${annSent.has(r.phone) ? '✅' : '💬'}</button></div>`).join('');
+    + annQ.map(r => `<div class="tx" style="padding:8px 10px;cursor:default${annSent.has(r.phone) ? ';opacity:.55' : ''}"><div class="m"><b>${annEsc(r.parent || '—')}${hasApp(r.phone) ? ' <span title="لديه التطبيق">🔔</span>' : ''}</b><small>${annEsc(r.kids.join('، '))} · <span dir="ltr">${r.phone}</span></small></div><button type="button" class="abtn wa" style="flex:0 0 auto" onclick="annSend('${r.phone}')">${annSent.has(r.phone) ? '✅' : '💬'}</button></div>`).join('');
 }
 function annIns(t) { const el = document.getElementById('annMsg'), a = el.selectionStart ?? el.value.length; el.value = el.value.slice(0, a) + t + el.value.slice(el.selectionEnd ?? a); el.focus(); annRender(); }
 function annSend(phone) {
@@ -488,6 +507,13 @@ function annSend(phone) {
   window.open('https://wa.me/965' + phone + '?text=' + encodeURIComponent(annText(r)), '_blank');
   annSent.add(phone); annSave(); annRender();
 }
+function annPush() {
+  if (!v('annMsg')) { document.getElementById('annMsg').focus(); return showToast('اكتب الرسالة أولاً'); }
+  const list = annQ.filter(r => hasApp(r.phone)); if (!list.length) return showToast('لا يوجد أحد في هذه القائمة لديه التطبيق مع الإشعارات بعد');
+  if (!confirm(`إرسال الإشعار إلى ${list.length} ولي أمر لديهم التطبيق؟\nالباقون (${annQ.length - list.length}) أرسل لهم عبر واتساب.`)) return;
+  pushParents(list.map(r => ({ phone: r.phone, title: '📢 أكاديمية سلام', body: annText(r) })), true);
+  list.forEach(r => annSent.add(r.phone)); annSave(); annRender();
+}
 function annReset() { if (!confirm('مسح علامات الإرسال والبدء من جديد؟')) return; annSent = new Set(); annSave(); annRender(); }
 function annCopy() {
   const t = annQ.map(r => '+965' + r.phone).join('\n'); if (!t) return showToast('لا توجد أرقام');
@@ -495,6 +521,7 @@ function annCopy() {
 }
 function sendCustomWhatsApp() {
   const p = v('customPhone'), m = v('customMsg'); if (!p || !m) return showToast('أدخل الهاتف والرسالة');
+  pushParents([{ phone: p, title: 'أكاديمية سلام', body: m }], true);
   window.open('https://wa.me/965' + p.replace(/\D/g, '') + '?text=' + encodeURIComponent(m), '_blank');
 }
 
@@ -605,5 +632,6 @@ function sendRenewalLink(id) {
   // no end dates in the message (admin request) — only how many classes are left, the next start date and the number of classes
   const left = s.status === 'expired' || (days !== null && days < 0) ? 0 : Classes.left(s);
   const msg = `السلام عليكم ${s.parentName} 👋\n\n${left === null ? `حان موعد تجديد اشتراك ${s.childName} في أكاديمية سلام.` : left <= 0 ? `انتهى اشتراك ${s.childName} في أكاديمية سلام.` : `متبقٍ في اشتراك ${s.childName} ${left === 1 ? 'حصة واحدة' : left === 2 ? 'حصتان' : left + ' حصص'} في أكاديمية سلام.`}\n\n📦 الباقة: ${s.packageName || PKG_NAMES[s.packageType] || ''}\n💰 الرسوم: ${s.amount} د.ك\n📅 بداية الاشتراك القادم: ${newStart.toLocaleDateString('ar-KW')}\n🔢 عدد الحصص: ${classTxt(s.packageType)}\n⏸️ يمكنكم ${pauseTxt(s.packageType)} عبر حسابكم\n\nللتجديد عبر كي نت اضغط الرابط (يفتح حسابك مباشرة):\n${link}\n\nأكاديمية سلام — معاً نحو بناء جيل واثق ومميز 💪\n93000607`;
+  pushParents([{ phone: s.phone, title: '🔁 تجديد اشتراك ' + (s.childName || '').split(' ')[0], body: pushBody(msg.replace(/\n\nللتجديد عبر كي نت[^\n]*/, '\n\nللتجديد اضغط «ادفع» في التطبيق.')) }]);
   window.open('https://wa.me/965' + String(s.phone).replace(/\D/g, '') + '?text=' + encodeURIComponent(msg), '_blank');
 }

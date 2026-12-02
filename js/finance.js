@@ -349,7 +349,7 @@ async function removeChatId(id) {
 
 
 // ---------- PAY ITEMS (catalog shown to parents) ----------
-let payItemsAdmin = [];
+let payItemsAdmin = [], paySort = false;
 const DEFAULT_ITEMS = [
   { icon: '⚽', name: 'اشتراك كرة القدم (شهر)', price: 25, packageType: 'football', category: 'اشتراكات', order: 1, active: true },
   { icon: '🥋', name: 'اشتراك بناء الثقة والكيوكشن (شهر)', price: 70, packageType: 'confidence', category: 'اشتراكات', order: 2, active: true },
@@ -362,9 +362,25 @@ async function loadPayItems() {
   try { snap = await db.collection('payItems').get(); }
   catch (e) { const el = document.getElementById('payItemsList'); if (el) el.innerHTML = `<div class="empty" style="padding:14px;color:var(--bad)">❌ تعذر تحميل المنتجات<br/><small>${e.code === 'permission-denied' ? 'لم يتم نشر قواعد Firestore بعد — نفّذ: firebase deploy --only firestore:rules' : e.message}</small></div>`; return; }
   payItemsAdmin = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.order || 0) - (b.order || 0));
+  loadPayItems.render();
+}
+loadPayItems.render = function () {
   const el = document.getElementById('payItemsList'); if (!el) return;
+  const sb = document.getElementById('piSortBtn'); if (sb) sb.textContent = paySort ? '✅ تم' : '↕️ ترتيب';
+  if (paySort && payItemsAdmin.length) { el.innerHTML = '<p class="note" style="margin:0 0 8px">رتّب المنتجات بالأسهم — نفس الترتيب يظهر للأهل في صفحة الدفع. يُحفظ تلقائياً.</p>' + payItemsAdmin.map((i, n) => `<div class="pay-row ${i.active ? '' : 'off'}"><div class="pi">${i.icon || '🏷️'}</div><div class="m"><b>${i.name}</b></div><div class="pi-arr"><button type="button" ${n ? '' : 'disabled'} onclick="movePayItem(${n},-1)" aria-label="لأعلى">▲</button><button type="button" ${n < payItemsAdmin.length - 1 ? '' : 'disabled'} onclick="movePayItem(${n},1)" aria-label="لأسفل">▼</button></div></div>`).join(''); return; }
   el.innerHTML = payItemsAdmin.length ? payItemsAdmin.map(i => `<div class="pay-row ${i.active ? '' : 'off'}" onclick="openPayItem('${i.id}')"><div class="pi">${i.icon || '🏷️'}</div><div class="m"><b>${i.name}</b><small>${i.packageType ? '🔁 يفعّل باقة ' + (PKG_NAMES[i.packageType] || i.packageType) + ' · ' : ''}${i.category || ''}${i.allowQty ? ' · كمية' : ''}${i.customAmount ? ' · ✍️ مبلغ مفتوح' : ''}${i.active ? '' : ' · مخفي'}</small></div><div class="pp">${i.customAmount ? '✍️' : `${(+i.price).toFixed(3)} <small style="font-size:.65rem;color:var(--text-light)">د.ك</small>`}</div></div>`).join('')
     : `<div class="empty" style="padding:14px">لا توجد منتجات بعد<br/><button class="link" style="margin-top:10px" onclick="seedPayItems()">✨ إنشاء القائمة الافتراضية</button></div>`;
+}
+function togglePaySort() { paySort = !paySort; loadPayItems.render(); }
+let paySortSave = null;
+function movePayItem(n, d) { // swap with the neighbour, renumber 1..n, save only the items whose order changed
+  const m = n + d; if (m < 0 || m >= payItemsAdmin.length) return;
+  [payItemsAdmin[n], payItemsAdmin[m]] = [payItemsAdmin[m], payItemsAdmin[n]];
+  const b = db.batch(); let k = 0;
+  payItemsAdmin.forEach((i, x) => { if (i.order !== x + 1) { i.order = x + 1; b.update(db.collection('payItems').doc(i.id), { order: x + 1 }); k++; } });
+  const el = document.getElementById('payItemsList'), y = el.getBoundingClientRect().top;
+  paySort = true; loadPayItems.render(); window.scrollBy(0, el.getBoundingClientRect().top - y);
+  if (k) paySortSave = (paySortSave || Promise.resolve()).then(() => b.commit()).catch(e => { showToast('❌ لم يُحفظ الترتيب: ' + e.message); loadPayItems(); });
 }
 async function seedPayItems() { try { const b = db.batch(); DEFAULT_ITEMS.forEach(i => b.set(db.collection('payItems').doc(), { ...i, createdAt: firebase.firestore.FieldValue.serverTimestamp() })); await b.commit(); showToast('✅ تم الإنشاء'); loadPayItems(); } catch (e) { showToast('❌ ' + (e.code === 'permission-denied' ? 'غير مصرح — انشر قواعد Firestore أولاً' : e.message)); } }
 function openPayItem(id) {

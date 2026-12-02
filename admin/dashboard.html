@@ -168,7 +168,7 @@
       <button class="btn primary" onclick="saveUpFees(this)">💾 حفظ الرسوم</button>
     </div>
     <div class="card">
-      <div class="card-h"><h4>🛒 منتجات الدفع (تظهر للأهل عند الضغط على ادفع)</h4><button class="link" onclick="openPayItem()">➕ إضافة</button></div>
+      <div class="card-h"><h4>🛒 منتجات الدفع (تظهر للأهل عند الضغط على ادفع)</h4><div style="display:flex;gap:6px;flex-shrink:0"><button class="link" id="piSortBtn" onclick="togglePaySort()">↕️ ترتيب</button><button class="link" onclick="openPayItem()">➕ إضافة</button></div></div>
       <div id="payItemsList"><div class="empty" style="padding:14px">جاري التحميل...</div></div>
     </div>
     <div class="card">
@@ -222,7 +222,7 @@
   <section class="page" data-page="notify">
     <div class="page-title"><h3>📨 إرسال رسالة</h3><div style="display:flex;gap:6px"><button class="link" onclick="syncPortalsIfNeeded(true).then(()=>showToast('✅ تمت مزامنة بوابة الأهالي'))">🔄 مزامنة البوابة</button><button class="link" onclick="go('telegram')">🤖 تيليجرام</button></div></div>
     <div class="card" id="annCard">
-      <div class="card-h"><h4>📢 إعلان لجميع الأهالي (واتساب)</h4></div>
+      <div class="card-h"><h4>📢 إعلان لجميع الأهالي (إشعار + واتساب)</h4></div>
       <div class="fg"><label>الرسالة</label><textarea id="annMsg" rows="5" placeholder="السلام عليكم {ولي الأمر}، نود إبلاغكم..." oninput="annRender()"></textarea>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="link" onclick="annIns('{ولي الأمر}')">+ اسم ولي الأمر</button><button type="button" class="link" onclick="annIns('{المشترك}')">+ اسم المشترك</button></div></div>
       <div style="display:flex;gap:8px">
@@ -241,7 +241,7 @@
       <div class="card-h"><h4>💬 رسالة مخصصة</h4></div>
       <div class="fg"><label>رقم الهاتف</label><input type="tel" id="customPhone" placeholder="XXXXXXXX" maxlength="8" inputmode="numeric"/></div>
       <div class="fg"><label>الرسالة</label><textarea id="customMsg" rows="4" placeholder="اكتب رسالتك..."></textarea></div>
-      <button class="btn wa" onclick="sendCustomWhatsApp()">إرسال عبر واتساب</button>
+      <button class="btn wa" onclick="sendCustomWhatsApp()">إرسال عبر واتساب (+ إشعار إن كان لديه التطبيق)</button>
     </div>
   </section>
 

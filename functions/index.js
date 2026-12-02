@@ -132,6 +132,21 @@ exports.dailyReminders = fx.pubsub.schedule('0 9 * * *').timeZone('Asia/Kuwait')
   return null;
 });
 
+// 3b) Admin → parents' phones: the admin app writes parentPushes/{id} { phones, title, body } or { messages: [{ phone, title?, body }] }
+// next to each WhatsApp message; delivered to every device the parent registered (store app / website) and the result is written back
+exports.onParentPush = fx.firestore.document('parentPushes/{id}').onCreate(async (snap) => {
+  const d = snap.data(), list = Array.isArray(d.messages) ? d.messages : (d.phones || []).map(phone => ({ phone }));
+  let reached = 0, devices = 0, failed = 0;
+  for (const m of list.slice(0, 800)) {
+    const tokens = await parentTokens(String(m.phone || '').replace(/\D/g, '').slice(-8)); if (!tokens.length) continue;
+    try {
+      const r = await sendTo(tokens, String(m.title || d.title || 'أكاديمية سلام').slice(0, 120), String(m.body || d.body || '').slice(0, 1500), '/website/client/dashboard.html');
+      if (r) { devices += r.successCount; failed += r.failureCount; if (r.successCount) reached++; }
+    } catch (e) { failed++; console.warn('parent push', m.phone, e.message); }
+  }
+  return snap.ref.update({ done: true, total: list.length, reached, devices, failed, doneAt: admin.firestore.FieldValue.serverTimestamp() });
+});
+
 // 4) Admin sends a custom push to one subscription (callable)
 exports.sendCustomPush = fx.https.onCall(async (data, ctx) => {
   if (!ctx.auth) throw new functions.https.HttpsError('unauthenticated', 'login required');

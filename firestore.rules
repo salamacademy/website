@@ -25,6 +25,7 @@ service cloud.firestore {
     match /publicStats/{id}  { allow read: if true; allow write: if false; } // landing-page numbers, written by Cloud Functions
     match /botState/{id}     { allow read, write: if false; }
     match /adminNotifs/{id}  { allow read, write: if isAdmin(); }
+    match /parentPushes/{id} { allow read, write: if isAdmin(); } // admin → parents' app notifications (sent by Cloud Functions)
     match /deletionRequests/{id} { allow read, write: if isAdmin(); } // account deletion requests, written by Cloud Functions // 🔔 feed, written by Cloud Functions
     // Pay catalog: public read (prices are public), admin write
     match /payItems/{id}     { allow read: if true; allow write: if isAdmin(); }
